@@ -326,6 +326,7 @@
         }
 
         #info-modal.hidden {
+            display: none;
             opacity: 0;
             pointer-events: none;
         }
@@ -382,7 +383,7 @@
 <body class="flex flex-col h-screen">
 
     <!-- Header -->
-    <div class="fixed top-0 left-0 w-full z-40 px-6 py-8 pointer-events-none text-left">
+    <div id="page-header" class="fixed top-0 left-0 w-full z-40 px-6 py-8 pointer-events-none text-left">
         <div id="header-trigger" class="pb-4 pointer-events-auto inline-block" onclick="openModal()">
             <h1 class="text-4xl md:text-6xl font-bold leading-tight tracking-tight text-black">
                 Forget Me Not</h1>
@@ -391,7 +392,7 @@
 
             <!-- Subtler Help Icon below subtitle -->
             <div class="mt-4 pt-2">
-                <button onclick="openModal()"
+                <button id="info-button" type="button" aria-label="About this visualization" aria-haspopup="dialog"
                     class="w-8 h-8 rounded-full border border-gray-400 flex items-center justify-center 
                         bg-transparent hover:bg-gray-100 hover:border-black transition-all cursor-pointer text-gray-500 hover:text-black">
                     <span class="font-serif font-bold text-lg">?</span>
@@ -435,15 +436,18 @@
                             <div>
                                 <span class="font-bold block text-base mb-2 text-header">Flower
                                     Height</span>
-                                <p class="leading-relaxed">Annual casualty rate (Intensity). Higher flowers mean more
-                                    deaths per year.</p>
+                                <p class="leading-relaxed">Estimated deaths divided by the plotted duration, with a
+                                    minimum of 0.8 years. Higher flowers mean a larger average, not a measured yearly count.</p>
                             </div>
                             <div>
                                 <span class="font-bold block text-base mb-2 text-header">Flower
                                     Size</span>
-                                <p class="leading-relaxed">Total number of casualties.</p>
+                                <p class="leading-relaxed">Estimated deaths, excluding nonfatal casualties.</p>
                             </div>
                         </div>
+                        <p class="leading-relaxed text-sm mt-4">Petals vary from pink-violet and pale blue to
+                            periwinkle, violet, and deep blue, with cooler palettes favored in later eras.
+                            Entries ending in 2026 use steel blue petals and ongoing-conflict styling.</p>
                         <div class="mt-5 pt-5 border-t-2 border-legend">
                             <span class="font-bold block text-base mb-3 text-header">Region (Center
                                 Color)</span>
@@ -477,19 +481,16 @@
                         by Valentina D'Efilippo, a visualization made in 2014 to commemorate the centenary of World War
                         I. It uses the poppy, a symbol of remembrance, to visualize the human cost of conflict. If you
                         find my attempt to be powerful, it is owed entirely to that work.</p>
-                    <p class="leading-relaxed mb-4">This data on conflicts and casualties is sourced from various
-                        historical records, including the <a href="https://ucdp.uu.se/" target="_blank"
+                    <p class="leading-relaxed mb-4">I last updated the embedded dataset on June 12, 2026. Earlier
+                        documentation names Wikipedia and the <a href="https://ucdp.uu.se/" target="_blank"
                             rel="noopener noreferrer"
                             class="underline font-semibold hover:opacity-80">Uppsala Conflict
-                            Data Program (UCDP)</a> and other academic sources. Note that casualties are inherently
-                        estimated, and vary by source.</p>
-                    <div class="mt-6 pt-4 border-t border-legend text-right">
-                        <p class="font-serif font-semibold text-base"><a href="https://lukesteuber.com" target="_blank"
-                                rel="noopener noreferrer"
-                                class="transition-colors">Luke
-                                Steuber</a></p>
-                        <p class="text-sm text-sub mt-1">Dec 10, 2025</p>
-                    </div>
+                            Data Program (UCDP)</a> as general references. I have not included dated,
+                        conflict-specific citations, so individual figures cannot be checked from these references alone.</p>
+                    <p class="leading-relaxed mb-4">Each value is an estimate of deaths. The records do not define
+                        civilian, combatant, or indirect-death coverage, or provide uncertainty ranges. Estimates vary
+                        with definitions and reporting dates, and overlapping conflicts may count the same deaths.
+                        Entries ending in 2026 reflect a fixed dataset convention, not live reporting.</p>
                 </section>
             </div>
         </div>
@@ -1283,19 +1284,43 @@
             }
             animate(); // With reduced motion, this draws a single static frame
         }
+        const modal = document.getElementById('info-modal');
+        const modalBackground = ['page-header', 'chart-scroll-container', 'tooltip']
+            .map(id => document.getElementById(id));
+        let modalReturnFocus = null;
+        let modalCloseTimer = null;
+        let backgroundInert = [];
+
+        function modalControls() {
+            return Array.from(modal.querySelectorAll('button, a[href], [tabindex="0"]'))
+                .filter(element => !element.disabled && element.getClientRects().length > 0);
+        }
+
         function openModal() {
-            const modal = document.getElementById('info-modal');
+            clearTimeout(modalCloseTimer);
+            modalCloseTimer = null;
+            if (modal.classList.contains('hidden')) {
+                modalReturnFocus = document.activeElement;
+                backgroundInert = modalBackground.map(element => element.inert);
+                modalBackground.forEach(element => { element.inert = true; });
+            }
             modal.classList.remove('hidden');
             modal.style.display = 'flex';
             modal.style.opacity = '1';
+            modalControls()[0].focus();
         }
 
         function closeModal() {
-            const modal = document.getElementById('info-modal');
+            if (modal.classList.contains('hidden') || modalCloseTimer !== null) return;
             modal.style.opacity = '0';
-            setTimeout(() => {
+            modalCloseTimer = setTimeout(() => {
                 modal.classList.add('hidden');
                 modal.style.display = 'none';
+                modalBackground.forEach((element, index) => { element.inert = backgroundInert[index]; });
+                const target = modalReturnFocus && modalReturnFocus.isConnected &&
+                    modalReturnFocus !== document.body ? modalReturnFocus : document.getElementById('info-button');
+                target.focus();
+                modalCloseTimer = null;
             }, 300);
         }
 
@@ -1304,10 +1329,29 @@
             if (e.target === this) closeModal();
         });
 
-        // Close modal on Escape
+        // Keep keyboard focus inside the open dialog, including during its closing fade.
         document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape' && !document.getElementById('info-modal').classList.contains('hidden')) {
+            if (modal.classList.contains('hidden')) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
                 closeModal();
+            } else if (e.key === 'Tab') {
+                const controls = modalControls();
+                const first = controls[0];
+                const last = controls[controls.length - 1];
+                if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+                    e.preventDefault();
+                    last.focus();
+                } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        });
+
+        document.addEventListener('focusin', function (e) {
+            if (!modal.classList.contains('hidden') && !modal.contains(e.target)) {
+                modalControls()[0].focus();
             }
         });
     </script>
